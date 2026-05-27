@@ -7,14 +7,14 @@ import Loader from '../Loader/Loader'
 import toast, { Toaster } from 'react-hot-toast'
 import ErrorMessage from '../ErrorMessage/ErrorMessage'
 import MovieModal from '../MovieModal/MovieModal'
+import { useQuery } from '@tanstack/react-query'
+import Pagination from '../Pagination/Pagination'
 
 export default function App() {
   const notify = () => toast('No movies found for your request.')
   const [query, setQuery] = useState('')
-  const [movies, setMovies] = useState<Movie[]>([])
+  const [page, setPage] = useState(1)
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isError, setIsError] = useState(false)
 
   const handleSelectMovie = (movie: Movie) => {
     setSelectedMovie(movie)
@@ -22,31 +22,46 @@ export default function App() {
 
   const handleCatch = (text: string) => {
     setQuery(text)
+    setPage(1)
   }
 
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['movies', query, page],
+    queryFn: () => fetchMovies(query, page),
+    enabled: query.trim() !== '',
+  })
+
+  const movies = data?.results || []
+  const totalPages = data?.total_pages || 0
+
   useEffect(() => {
-    const getMovies = async () => {
-      try {
-        setIsError(false)
-        setIsLoading(true)
-        setMovies([])
-
-        const data = await fetchMovies(query)
-
-        setMovies(data)
-        if (data.length === 0 && query.trim()) {
-          notify()
-        }
-      } catch (error) {
-        setIsError(true)
-        console.error(error)
-      } finally {
-        setIsLoading(false)
-      }
+    if (data && data.results.length === 0) {
+      notify()
     }
+  }, [data])
+  // useEffect(() => {
+  //   const getMovies = async () => {
+  //     try {
+  //       setIsError(false)
+  //       setIsLoading(true)
+  //       setMovies([])
 
-    getMovies()
-  }, [query])
+  //       const data = await fetchMovies(query)
+
+  //       setMovies(data)
+  //       if (data.length === 0 && query.trim()) {
+  //         notify()
+  //       }
+  //     } catch (error) {
+  //       setIsError(true)
+  //       console.error(error)
+  //     } finally {
+  //       setIsLoading(false)
+  //     }
+  //   }
+
+  //   getMovies()
+  // }, [query])
   return (
     <div>
       <SearchBar onSubmit={handleCatch} />
@@ -55,7 +70,15 @@ export default function App() {
       {!isLoading && !isError && movies.length > 0 && (
         <MovieGrid movies={movies} onSelect={handleSelectMovie} />
       )}
+      {totalPages > 1 && !isLoading && (
+        <Pagination
+          totalPages={totalPages}
+          currentPage={page}
+          onPageChange={setPage}
+        />
+      )}
       <Toaster position="top-center" />
+
       {selectedMovie && (
         <MovieModal
           movie={selectedMovie}
